@@ -1,22 +1,22 @@
-package com.iontrader.example;
+package com.scaletrade.example;
 
-import com.iontrader.IONPlatform;
+import com.scaletrade.STPlatform;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.Map;
 
 /**
- * IonTrader API Example
+ * ScaleTrade API Example
  * Demonstrates full event handling and subscribe/unsubscribe
  */
 public class ConsoleExample {
 
     public static void main(String[] args) throws InterruptedException {
-        String url = "broker.iontrader.com:8080";
-        String name = "ion-example-java";
+        String url = "broker.scaletrade.com:8080";
+        String name = "scaletrade-example-java";
         String token = "your-jwt-auth-token";
 
-        IONPlatform platform = new IONPlatform(
+        STPlatform platform = new STPlatform(
             url,
             name,
             Map.of("autoSubscribe", List.of("EURUSD", "BTCUSD")),

@@ -1,4 +1,4 @@
-package com.iontrader;
+package com.scaletrade;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -18,11 +18,11 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 /**
- * ion-server-api-java
- * High-performance TCP client for IonTrader platform
+ * scaletrade-server-api-java
+ * High-performance TCP client for ScaleTrade platform
  * Supports real-time quotes, trades, balance, user & symbol events
  */
-public class IONPlatform implements AutoCloseable {
+public class STPlatform implements AutoCloseable {
 
     private static final int RECONNECT_DELAY_MS = 4000;
     private static final int RESPONSE_TIMEOUT_MS = 30000;
@@ -49,7 +49,7 @@ public class IONPlatform implements AutoCloseable {
     private final List<String> autoSubscribe;
 
     /**
-     * Create a new IONPlatform instance
+     * Create a new STPlatform instance
      * @param url Host and port (e.g., 'host:8080')
      * @param name Identifier for logging
      * @param options Configuration map with keys:
@@ -61,7 +61,7 @@ public class IONPlatform implements AutoCloseable {
      * @param ctx Optional context object
      * @param token JWT authentication token
      */
-    public IONPlatform(String url, String name, Map<String, Object> options, Object broker, Object ctx, String token) {
+    public STPlatform(String url, String name, Map<String, Object> options, Object broker, Object ctx, String token) {
         this.url = url;
         this.name = name;
         this.options = options != null ? Map.copyOf(options) : Map.of();
@@ -97,64 +97,63 @@ public class IONPlatform implements AutoCloseable {
             .handler(new ChannelInitializer<SocketChannel>() {
                 @Override
                 protected void initChannel(SocketChannel ch) {
+                    int maxFrameLength = 64 * 1024 * 1024; //64mb
+
                     ch.pipeline().addLast(
-                        new StringDecoder(StandardCharsets.UTF_8),
-                        new StringEncoder(StandardCharsets.UTF_8),
-                        new SimpleChannelInboundHandler<String>() {
-                            private final StringBuilder buffer = new StringBuilder();
+                        new io.netty.handler.codec.DelimiterBasedFrameDecoder(
+                            maxFrameLength,
+                            true,
+                            io.netty.handler.codec.Delimiters.lineDelimiter()
+                        )
+                    );
 
-                            @Override
-                            protected void channelRead0(ChannelHandlerContext ctx, String msg) {
-                                buffer.append(msg);
-                                processBuffer();
-                            }
+                    ch.pipeline().addLast(new StringDecoder(StandardCharsets.UTF_8));
 
-                            private void processBuffer() {
-                                int pos;
-                                while ((pos = buffer.indexOf("\r\n")) != -1) {
-                                    String line = buffer.substring(0, pos);
-                                    buffer.delete(0, pos + 2);
-                                    if (!line.trim().isEmpty()) handleData(line);
-                                }
-                            }
+                    ch.pipeline().addLast(new StringEncoder(StandardCharsets.UTF_8));
 
-                            @Override
-                            public void channelActive(ChannelHandlerContext ctx) {
-                                channel = ctx.channel();
-                                connected = true;
-                                seenNotifyTokens.clear();
-                                System.out.println("[ION:" + name + "] Connected to " + url);
-
-                                if (!autoSubscribe.isEmpty()) {
-                                    scheduler.schedule(() -> {
-                                        subscribe(autoSubscribe)
-                                            .thenRun(() -> System.out.println("[ION:" + name + "] Auto-subscribed: " + String.join(", ", autoSubscribe)))
-                                            .exceptionally(e -> {
-                                                System.err.println("[ION:" + name + "] Auto-subscribe failed: " + e.getMessage());
-                                                return null;
-                                            });
-                                    }, AUTO_SUBSCRIBE_DELAY_MS, TimeUnit.MILLISECONDS);
-                                }
-                            }
-
-                            @Override
-                            public void channelInactive(ChannelHandlerContext ctx) {
-                                connected = false;
-                                System.out.println("[ION:" + name + "] Connection closed");
-                                if (alive && !scheduler.isShutdown()) {
-                                    scheduler.schedule(IONPlatform.this::createSocket, RECONNECT_DELAY_MS, TimeUnit.MILLISECONDS);
-                                }
-                            }
-
-                            @Override
-                            public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-                                System.err.println("[ION:" + name + "] Socket error: " + cause.getMessage());
-                                if (alive) {
-                                    ctx.close();
-                                }
+                    ch.pipeline().addLast(new SimpleChannelInboundHandler<String>() {
+                        @Override
+                        protected void channelRead0(ChannelHandlerContext ctx, String msg) {
+                            if (msg != null && !msg.trim().isEmpty()) {
+                                handleData(msg);
                             }
                         }
-                    );
+
+                        @Override
+                        public void channelActive(ChannelHandlerContext ctx) {
+                            channel = ctx.channel();
+                            connected = true;
+                            seenNotifyTokens.clear();
+                            System.out.println("[ST:" + name + "] Connected to " + url);
+
+                            if (!autoSubscribe.isEmpty()) {
+                                scheduler.schedule(() -> {
+                                    subscribe(autoSubscribe)
+                                        .thenRun(() -> System.out.println("[ST:" + name + "] Auto-subscribed: " + String.join(", ", autoSubscribe)))
+                                        .exceptionally(e -> {
+                                            System.err.println("[ST:" + name + "] Auto-subscribe failed: " + e.getMessage());
+                                            return null;
+                                        });
+                                }, AUTO_SUBSCRIBE_DELAY_MS, TimeUnit.MILLISECONDS);
+                            }
+                        }
+
+                        @Override
+                        public void channelInactive(ChannelHandlerContext ctx) {
+                            connected = false;
+                            System.out.println("[ST:" + name + "] Connection closed");
+                            if (alive && !scheduler.isShutdown()) {
+                                scheduler.schedule(STPlatform.this::createSocket, RECONNECT_DELAY_MS, TimeUnit.MILLISECONDS);
+                            }
+                        }
+
+                        @Override
+                        public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
+                            if (!alive) return;
+                            System.err.println("[ST:" + name + "] Socket error: " + cause.getMessage());
+                            ctx.close();
+                        }
+                    });
                 }
             })
             .connect(host, port);
@@ -188,7 +187,7 @@ public class IONPlatform implements AutoCloseable {
                 else if ("sc".equals(marker) && node.size() == 2) {
                     emit("security:reindex", node.get(1));
                 } else {
-                    System.err.println("[ION:" + name + "] Unknown array message: " + node);
+                    System.err.println("[ST:" + name + "] Unknown array message: " + node);
                 }
             }
             // === JSON EVENT OBJECTS ===
@@ -201,10 +200,10 @@ public class IONPlatform implements AutoCloseable {
                 CompletableFuture<JsonNode> f = pending.remove(extId);
                 if (f != null) f.complete(node);
             } else {
-                System.err.println("[ION:" + name + "] Unknown message: " + node);
+                System.err.println("[ST:" + name + "] Unknown message: " + node);
             }
         } catch (Exception e) {
-            System.err.println("[ION:" + name + "] Parse error: " + e.getMessage() + " | Data: " + data);
+            System.err.println("[ST:" + name + "] Parse error: " + e.getMessage() + " | Data: " + data);
         }
     }
 
@@ -325,7 +324,7 @@ public class IONPlatform implements AutoCloseable {
      */
     public CompletableFuture<JsonNode> send(Map<String, Object> payload) {
         if (!connected) {
-            return CompletableFuture.failedFuture(new IllegalStateException("[ION:" + name + "] Not connected"));
+            return CompletableFuture.failedFuture(new IllegalStateException("[ST:" + name + "] Not connected"));
         }
 
         String extId = UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -338,7 +337,7 @@ public class IONPlatform implements AutoCloseable {
 
         scheduler.schedule(() -> {
             if (pending.remove(extId, future)) {
-                future.completeExceptionally(new TimeoutException("[ION:" + name + "] Timeout for extID: " + extId));
+                future.completeExceptionally(new TimeoutException("[ST:" + name + "] Timeout for extID: " + extId));
             }
         }, RESPONSE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
 
@@ -382,7 +381,7 @@ public class IONPlatform implements AutoCloseable {
      * @param listener Consumer that receives JsonNode
      * @return this for chaining
      */
-    public IONPlatform on(String event, Consumer<JsonNode> listener) {
+    public STPlatform on(String event, Consumer<JsonNode> listener) {
         emitter.computeIfAbsent(event, k -> new CopyOnWriteArrayList<>()).add(listener);
         return this;
     }
@@ -396,7 +395,7 @@ public class IONPlatform implements AutoCloseable {
                 try {
                     l.accept(data);
                 } catch (Exception e) {
-                    System.err.println("[ION:" + name + "] Event handler error for '" + event + "': " + e.getMessage());
+                    System.err.println("[ST:" + name + "] Event handler error for '" + event + "': " + e.getMessage());
                 }
             });
         }

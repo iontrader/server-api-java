@@ -4,13 +4,13 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>com.iontrader</groupId>
-    <artifactId>ion-server-api-java</artifactId>
+    <groupId>com.scaletrade</groupId>
+    <artifactId>scaletrade-server-api-java</artifactId>
     <version>1.0.0</version>
     <packaging>jar</packaging>
 
-    <name>ion-server-api-java</name>
-    <description>Ultra-low latency Java TCP client for IonTrader — 100% compatible with ion-server-api (Node.js)</description>
+    <name>scaletrade-server-api-java</name>
+    <description>Ultra-low latency Java TCP client for ScaleTrade</description>
 
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
@@ -40,14 +40,12 @@
                     <release>17</release>
                 </configuration>
             </plugin>
-
-            <!-- ИСПРАВЛЕНО: 3.6.2 вместо 3..6.2 -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
                 <version>3.6.2</version>
                 <configuration>
-                    <mainClass>com.iontrader.example.ConsoleExample</mainClass>
+                    <mainClass>com.scaletrade.example.ConsoleExample</mainClass>
                 </configuration>
             </plugin>
         </plugins>
